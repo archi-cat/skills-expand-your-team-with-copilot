@@ -2,6 +2,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // DOM elements
   const activitiesList = document.getElementById("activities-list");
   const messageDiv = document.getElementById("message");
+  const sharedActivityMessage = document.getElementById("shared-activity-message");
   const registrationModal = document.getElementById("registration-modal");
   const modalActivityName = document.getElementById("modal-activity-name");
   const signupForm = document.getElementById("signup-form");
@@ -43,6 +44,8 @@ document.addEventListener("DOMContentLoaded", () => {
   let searchQuery = "";
   let currentDay = "";
   let currentTimeRange = "";
+  const sharedActivity = new URLSearchParams(window.location.search).get("activity");
+  let sharedActivityPending = sharedActivity !== null;
 
   // Authentication state
   let currentUser = null;
@@ -425,6 +428,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
       // Apply search and filter, and handle weekend filter in client
       displayFilteredActivities();
+
+      if (sharedActivityPending) {
+        sharedActivityPending = false;
+        if (!Object.prototype.hasOwnProperty.call(activities, sharedActivity)) {
+          sharedActivityMessage.textContent = "The shared activity could not be found.";
+          sharedActivityMessage.classList.remove("hidden");
+        }
+      }
     } catch (error) {
       activitiesList.innerHTML =
         "<p>Failed to load activities. Please try again later.</p>";
@@ -502,6 +513,62 @@ document.addEventListener("DOMContentLoaded", () => {
     Object.entries(filteredActivities).forEach(([name, details]) => {
       renderActivityCard(name, details);
     });
+  }
+
+  function createSharingControls(name) {
+    const url = new URL(window.location.href);
+    url.search = "";
+    url.hash = "";
+    url.searchParams.set("activity", name);
+    const shareUrl = url.toString();
+    const shareText = `Check out ${name} at Mergington High School!`;
+    const controls = document.createElement("div");
+    controls.className = "activity-sharing";
+    controls.setAttribute("role", "group");
+    controls.setAttribute("aria-label", `Share ${name}`);
+
+    const label = document.createElement("span");
+    label.textContent = "Share:";
+    controls.appendChild(label);
+
+    const facebookUrl = new URL("https://www.facebook.com/sharer/sharer.php");
+    facebookUrl.searchParams.set("u", shareUrl);
+    const whatsappUrl = new URL("https://wa.me/");
+    whatsappUrl.searchParams.set("text", `${shareText} ${shareUrl}`);
+
+    [
+      ["Facebook", facebookUrl],
+      ["WhatsApp", whatsappUrl],
+    ].forEach(([platform, destination]) => {
+      const link = document.createElement("a");
+      link.href = destination.toString();
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = platform;
+      link.setAttribute("aria-label", `Share ${name} on ${platform}`);
+      controls.appendChild(link);
+    });
+
+    const copyButton = document.createElement("button");
+    copyButton.type = "button";
+    copyButton.textContent = "Copy link";
+    copyButton.setAttribute("aria-label", `Copy link to ${name}`);
+    const status = document.createElement("span");
+    status.className = "share-status";
+    status.setAttribute("role", "status");
+    copyButton.addEventListener("click", async () => {
+      try {
+        if (!navigator.clipboard || !navigator.clipboard.writeText) {
+          throw new Error("Clipboard is unavailable");
+        }
+        await navigator.clipboard.writeText(shareUrl);
+        status.textContent = "Link copied!";
+      } catch (error) {
+        status.textContent = `Could not copy the link. Copy it here: ${shareUrl}`;
+      }
+    });
+    controls.append(copyButton, status);
+    return controls;
   }
 
   // Function to render a single activity card
@@ -624,7 +691,16 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
+    activityCard.appendChild(createSharingControls(name));
     activitiesList.appendChild(activityCard);
+
+    if (sharedActivityPending && name === sharedActivity) {
+      activityCard.classList.add("shared-activity");
+      const heading = activityCard.querySelector("h4");
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+      activityCard.scrollIntoView({ block: "center" });
+    }
   }
 
   // Event listeners for search and filter
